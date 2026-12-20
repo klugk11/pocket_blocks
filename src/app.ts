@@ -1,4 +1,5 @@
 import { Button, Input } from './input';
+import { Music, MusicMode } from './music';
 import { TransportFactory } from './net/transport';
 import { Screen } from './screen';
 import { Sound } from './sound';
@@ -17,6 +18,8 @@ export interface Scene {
   render(s: Screen): void;
   /** Called when the app is backgrounded (phone locked, app switched). */
   onHidden?(): void;
+  /** Whether background music should play right now (null = silence). */
+  music?(): MusicMode;
 }
 
 export function pressed(f: Frame, b: Button): boolean {
@@ -26,6 +29,7 @@ export function pressed(f: Frame, b: Button): boolean {
 /** Settings and services shared by every scene. */
 export class App {
   readonly sound: Sound;
+  readonly music: Music;
   topScore: number;
   startLevel: number;
   /** How the phones talk to each other; null until online play is set up. */
@@ -35,9 +39,12 @@ export class App {
   makeTitle!: () => Scene;
   makeSolo!: () => Scene;
   makeVersus!: () => Scene;
+  makeOptions!: () => Scene;
 
   constructor() {
     this.sound = new Sound(load('pb.sound') !== '0');
+    // Music starts switched off until turned on in Options or the pause menu.
+    this.music = new Music(this.sound, load('pb.music') === '1');
     this.topScore = Number(load('pb.top') ?? 0) || 0;
     this.startLevel = clampLevel(Number(load('pb.level') ?? 0));
   }
@@ -59,6 +66,12 @@ export class App {
   toggleSound(): void {
     this.sound.enabled = !this.sound.enabled;
     save('pb.sound', this.sound.enabled ? '1' : '0');
+    this.sound.select();
+  }
+
+  toggleMusic(): void {
+    this.music.enabled = !this.music.enabled;
+    save('pb.music', this.music.enabled ? '1' : '0');
     this.sound.select();
   }
 

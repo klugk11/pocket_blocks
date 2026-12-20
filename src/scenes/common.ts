@@ -50,3 +50,6 @@ export function menuLines(items: string[], cursor: number): string[] {
     return line;
   });
 }
+
+/** Stack height (rows) at which the music speeds up. */
+export const DANGER_HEIGHT = 13;
