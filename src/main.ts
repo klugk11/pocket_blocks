@@ -8,6 +8,7 @@ import { SoloScene } from './scenes/solo';
 import { TitleScene } from './scenes/title';
 import { VersusScene } from './scenes/versus';
 import { SCREEN_H, SCREEN_W, Screen } from './screen';
+import { checkForUpdate, reloadInto } from './update';
 
 const STEP_MS = 1000 / 60;
 
@@ -64,8 +65,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     input.releaseAll();
     scene.onHidden?.();
+  } else {
+    lookForUpdate();
   }
 });
+
+// ---- automatic updates: only ever reload on the title screen -------------
+
+let pendingUpdate: string | null = null;
+
+function lookForUpdate(): void {
+  void checkForUpdate().then((id) => {
+    if (id) pendingUpdate = id;
+  });
+}
+lookForUpdate();
 
 // ---- sizing: whole-number scaling keeps every pixel square and sharp -------
 
@@ -103,6 +117,12 @@ function loop(now: number): void {
     }
     scene.render(screen);
     screen.present();
+    // Never interrupt a game: apply an update only while on the title screen.
+    if (pendingUpdate && scene instanceof TitleScene) {
+      const id = pendingUpdate;
+      pendingUpdate = null;
+      reloadInto(id);
+    }
   } catch (err) {
     acc = 0;
     console.error(err);
