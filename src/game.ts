@@ -112,6 +112,14 @@ export class Game {
     this.pendingGarbage.push(...holeColumns);
   }
 
+  /** How many rows tall the settled stack is (0-18). Shown to the opponent. */
+  stackHeight(): number {
+    for (let y = 0; y < ROWS; y++) {
+      if (this.board[y].some((c) => c !== 0)) return ROWS - y;
+    }
+    return 0;
+  }
+
   cellsOf(p: ActivePiece): Cell[] {
     return PIECE_CELLS[p.type][p.rot].map(([cx, cy]) => [p.x + cx, p.y + cy] as Cell);
   }

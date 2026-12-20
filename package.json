@@ -20,5 +20,8 @@
     "vite": "^8.4.4"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "firebase": "^13.5.1"
+  }
 }

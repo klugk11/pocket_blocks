@@ -15,6 +15,14 @@ npm run dev      # local dev server
 npm run build    # type-check + production build into dist/
 ```
 
+## Two-player
+- Each phone runs its own game from a shared random seed; only small events
+  (garbage rows, stack height, game over) cross the network.
+- Online play goes through Firebase Realtime Database with anonymous sign-in.
+  Put the web config in `src/net/firebase-config.ts` and paste
+  `database.rules.json` into the Firebase console (Realtime Database → Rules).
+- To test without Firebase, open two tabs at `?net=local`.
+
 ## Roadmap
 
 1. Single-player prototype (skin, controls, core game)
