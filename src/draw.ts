@@ -44,6 +44,24 @@ function drawPanelBox(s: Screen, y: number, h: number, label: string, value?: st
   if (value !== undefined) s.textRight(value, PANEL_X + PANEL_W - 6, y + h - 9, 3);
 }
 
+/** Box showing how high the rival's stack is, plus the match tally. */
+function drawRivalMeter(s: Screen, y: number, h: number, v: VersusPanel): void {
+  drawPanelBox(s, y, h, 'RIVAL');
+  // 18 rows x 2px meter, filled from the bottom.
+  const mx = PANEL_X + 8;
+  const my = y + 14;
+  s.frame(mx - 1, my - 1, 10, ROWS * 2 + 2, 3);
+  for (let r = 0; r < ROWS; r++) {
+    const filled = ROWS - r <= v.rivalHeight;
+    s.rect(mx, my + r * 2, 8, 1, filled ? (v.rivalHeight >= 14 ? 3 : 2) : 0);
+  }
+  const tx = PANEL_X + 22;
+  s.text('WIN', tx, my + 2, 3);
+  s.text(String(v.wins), tx + 4, my + 9, 3);
+  s.text('LOSE', tx, my + 20, 3);
+  s.text(String(v.losses), tx + 4, my + 27, 3);
+}
+
 /** Draws a piece's first rotation centered on (cx, cy). */
 export function drawPieceCentered(s: Screen, type: PieceType, cx: number, cy: number): void {
   const cells = PIECE_CELLS[type][0];
@@ -59,7 +77,14 @@ export function drawPieceCentered(s: Screen, type: PieceType, cx: number, cy: nu
 }
 
 /** The in-game screen: walls, well, falling piece and the score panel. */
-export function drawGame(s: Screen, g: Game, curtainRows: number): void {
+export interface VersusPanel {
+  rivalHeight: number;
+  wins: number;
+  losses: number;
+}
+
+/** The in-game screen. Pass `versus` to show the rival meter instead of score/level. */
+export function drawGame(s: Screen, g: Game, curtainRows: number, versus?: VersusPanel): void {
   s.clear(1);
   drawWalls(s);
   s.rect(WELL_X, WELL_Y, WELL_W, ROWS * TILE, 0);
@@ -89,9 +114,14 @@ export function drawGame(s: Screen, g: Game, curtainRows: number): void {
     for (let x = 0; x < COLS; x++) s.pattern(WELL_X + x * TILE, WELL_Y + y * TILE, CURTAIN);
   }
 
-  drawPanelBox(s, 4, 26, 'SCORE', String(g.score));
-  drawPanelBox(s, 34, 26, 'LEVEL', String(g.level));
-  drawPanelBox(s, 64, 26, 'LINES', String(g.lines));
+  if (versus) {
+    drawPanelBox(s, 4, 26, 'LINES', String(g.lines));
+    drawRivalMeter(s, 34, 58, versus);
+  } else {
+    drawPanelBox(s, 4, 26, 'SCORE', String(g.score));
+    drawPanelBox(s, 34, 26, 'LEVEL', String(g.level));
+    drawPanelBox(s, 64, 26, 'LINES', String(g.lines));
+  }
   drawPanelBox(s, 96, 44, 'NEXT');
   drawPieceCentered(s, g.next, PANEL_X + PANEL_W / 2, 124);
 }
@@ -105,10 +135,10 @@ export function drawWellMessage(s: Screen, lines: string[]): void {
   lines.forEach((line, i) => s.textCentered(line, WELL_CENTER_X, y + 6 + i * 9, 3));
 }
 
-export function drawPauseScreen(s: Screen): void {
+export function drawPauseScreen(s: Screen, menu: string[]): void {
   // Hide the board while paused, like the original.
   s.rect(WELL_X, WELL_Y, WELL_W, ROWS * TILE, 0);
-  drawWellMessage(s, ['PAUSED', '', 'START', 'TO RESUME']);
+  drawWellMessage(s, ['PAUSED', '', ...menu]);
 }
 
 export interface TitleInfo {
@@ -116,6 +146,8 @@ export interface TitleInfo {
   startLevel: number;
   soundOn: boolean;
   frame: number;
+  /** 0 = 1 player, 1 = 2 player */
+  cursor: number;
 }
 
 export function drawTitle(s: Screen, t: TitleInfo): void {
@@ -136,10 +168,37 @@ export function drawTitle(s: Screen, t: TitleInfo): void {
   ];
   for (const [x, y, type] of deco) drawTile(s, 4 + x * 8, 64 + y * 8, type);
 
-  s.textCentered('TOP ' + pad(t.topScore, 6), SCREEN_W / 2, 84, 3);
-  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 98, 3);
-  if (Math.floor(t.frame / 30) % 2 === 0) s.textCentered('PRESS START', SCREEN_W / 2, 114, 3);
+  const blink = Math.floor(t.frame / 20) % 3 !== 2;
+  const items = ['1 PLAYER', '2 PLAYER'];
+  items.forEach((label, i) => {
+    const y = 80 + i * 10;
+    s.textCentered(label, SCREEN_W / 2, y, 3);
+    if (i === t.cursor && blink) s.text('>', SCREEN_W / 2 - 26, y, 3);
+  });
+  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 104, 2);
+  s.textCentered('TOP ' + pad(t.topScore, 6), SCREEN_W / 2, 116, 2);
   s.textCentered('SELECT: SOUND ' + (t.soundOn ? 'ON' : 'OFF'), SCREEN_W / 2, 130, 2);
+}
+
+/** Full-screen framed page used by the 2-player lobby. */
+export function drawPage(s: Screen, title: string, lines: string[], startY = 40): void {
+  s.clear(0);
+  s.frame(2, 2, SCREEN_W - 4, SCREEN_H - 4, 3);
+  s.frame(4, 4, SCREEN_W - 8, SCREEN_H - 8, 2);
+  s.textCentered(title, SCREEN_W / 2, 12, 3, 2);
+  lines.forEach((line, i) => s.textCentered(line, SCREEN_W / 2, startY + i * 10, 3));
+}
+
+/** Big room-code characters with an optional cursor under one of them. */
+export function drawCode(s: Screen, code: string, y: number, cursor = -1, showCursor = true): void {
+  const cell = 20;
+  const x0 = Math.round(SCREEN_W / 2 - (code.length * cell) / 2);
+  for (let i = 0; i < code.length; i++) {
+    const x = x0 + i * cell;
+    s.frame(x + 1, y, cell - 2, 24, 2);
+    s.textCentered(code[i], x + cell / 2, y + 5, 3, 3);
+    if (i === cursor && showCursor) s.rect(x + 4, y + 26, cell - 8, 2, 3);
+  }
 }
 
 function pad(n: number, width: number): string {
