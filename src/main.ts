@@ -7,7 +7,7 @@ import { TransportFactory } from './net/transport';
 import { OptionsScene } from './scenes/options';
 import { SoloScene } from './scenes/solo';
 import { TitleScene } from './scenes/title';
-import { VersusScene } from './scenes/versus';
+import { MatchScene } from './scenes/match';
 import { SCREEN_H, SCREEN_W, Screen } from './screen';
 import { checkForUpdate, reloadInto } from './update';
 
@@ -27,7 +27,7 @@ const input = new Input(
 const app = new App();
 app.makeTitle = () => new TitleScene(app);
 app.makeSolo = () => new SoloScene(app);
-app.makeVersus = () => new VersusScene(app);
+app.makeVersus = () => new MatchScene(app);
 app.makeOptions = () => new OptionsScene(app);
 
 // ?net=local links two tabs of one browser, for testing without a server.
