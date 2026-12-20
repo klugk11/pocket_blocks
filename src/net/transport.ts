@@ -3,15 +3,25 @@
  * phone runs its own game from a shared seed, so only a few events need to
  * cross the wire.
  */
+export type MatchMode = 'versus' | 'team' | 'bridge';
+
 export type NetMessage =
   /** Guest -> host: I've joined. */
   | { t: 'hello'; v: number }
-  /** Host -> guest: start a round with this seed. */
-  | { t: 'start'; seed: number; level: number; round: number }
-  /** Rows to add to the receiver's well. Each number is that row's hole column. */
+  /** Host -> guest: start a round with this seed and mode. */
+  | { t: 'start'; seed: number; level: number; round: number; mode: MatchMode; v: number }
+  /** Versus: rows to add to the receiver's well. Each number is that row's hole column. */
   | { t: 'garbage'; holes: number[] }
-  /** Sender's stack height, for the rival meter. */
+  /** Sender's stack height, for the rival/partner meter. */
   | { t: 'height'; h: number }
+  /** Team: sender's total lines this round. */
+  | { t: 'lines'; n: number }
+  /** Team: a gift for the receiver: remove junk rows, or slow their pieces down. */
+  | { t: 'help'; kind: 'clean' | 'slow'; n: number }
+  /** Bridge: a piece landed on the sender's half at these cells, after `e` clears. */
+  | { t: 'place'; cells: [number, number][]; p: number; e: number }
+  /** Bridge (host -> guest): these rows are full on both halves; this is clear number `e`. */
+  | { t: 'clear'; rows: number[]; e: number }
   /** Sender topped out. */
   | { t: 'over'; round: number }
   /** Sender wants a rematch. */
@@ -21,7 +31,7 @@ export type NetMessage =
   /** Sender left the match. */
   | { t: 'bye' };
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export type Role = 'host' | 'guest';
 

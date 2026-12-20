@@ -44,22 +44,29 @@ function drawPanelBox(s: Screen, y: number, h: number, label: string, value?: st
   if (value !== undefined) s.textRight(value, PANEL_X + PANEL_W - 6, y + h - 9, 3);
 }
 
-/** Box showing how high the rival's stack is, plus the match tally. */
-function drawRivalMeter(s: Screen, y: number, h: number, v: VersusPanel): void {
-  drawPanelBox(s, y, h, 'RIVAL');
+/** Box with a meter of the other player's stack height, plus two labelled numbers. */
+function drawMeterBox(
+  s: Screen,
+  y: number,
+  h: number,
+  label: string,
+  height: number,
+  stats: [string, string][],
+): void {
+  drawPanelBox(s, y, h, label);
   // 18 rows x 2px meter, filled from the bottom.
   const mx = PANEL_X + 8;
   const my = y + 14;
   s.frame(mx - 1, my - 1, 10, ROWS * 2 + 2, 3);
   for (let r = 0; r < ROWS; r++) {
-    const filled = ROWS - r <= v.rivalHeight;
-    s.rect(mx, my + r * 2, 8, 1, filled ? (v.rivalHeight >= 14 ? 3 : 2) : 0);
+    const filled = ROWS - r <= height;
+    s.rect(mx, my + r * 2, 8, 1, filled ? (height >= 14 ? 3 : 2) : 0);
   }
   const tx = PANEL_X + 22;
-  s.text('WIN', tx, my + 2, 3);
-  s.text(String(v.wins), tx + 4, my + 9, 3);
-  s.text('LOSE', tx, my + 20, 3);
-  s.text(String(v.losses), tx + 4, my + 27, 3);
+  stats.forEach(([name, value], i) => {
+    s.text(name, tx, my + 2 + i * 18, 3);
+    s.text(value, tx + 2, my + 9 + i * 18, 3);
+  });
 }
 
 /** Draws a piece's first rotation centered on (cx, cy). */
@@ -77,14 +84,12 @@ export function drawPieceCentered(s: Screen, type: PieceType, cx: number, cy: nu
 }
 
 /** The in-game screen: walls, well, falling piece and the score panel. */
-export interface VersusPanel {
-  rivalHeight: number;
-  wins: number;
-  losses: number;
-}
+export type SidePanel =
+  | { kind: 'versus'; rivalHeight: number; wins: number; losses: number }
+  | { kind: 'team'; partnerHeight: number; teamLines: number; goal: number; level: number };
 
-/** The in-game screen. Pass `versus` to show the rival meter instead of score/level. */
-export function drawGame(s: Screen, g: Game, curtainRows: number, versus?: VersusPanel): void {
+/** The in-game screen. Pass a 2-player panel to replace score/level with the partner's info. */
+export function drawGame(s: Screen, g: Game, curtainRows: number, panel?: SidePanel): void {
   s.clear(1);
   drawWalls(s);
   s.rect(WELL_X, WELL_Y, WELL_W, ROWS * TILE, 0);
@@ -114,9 +119,18 @@ export function drawGame(s: Screen, g: Game, curtainRows: number, versus?: Versu
     for (let x = 0; x < COLS; x++) s.pattern(WELL_X + x * TILE, WELL_Y + y * TILE, CURTAIN);
   }
 
-  if (versus) {
+  if (panel?.kind === 'versus') {
     drawPanelBox(s, 4, 26, 'LINES', String(g.lines));
-    drawRivalMeter(s, 34, 58, versus);
+    drawMeterBox(s, 34, 58, 'RIVAL', panel.rivalHeight, [
+      ['WIN', String(panel.wins)],
+      ['LOSE', String(panel.losses)],
+    ]);
+  } else if (panel?.kind === 'team') {
+    drawPanelBox(s, 4, 26, 'TEAM', panel.teamLines + '/' + panel.goal);
+    drawMeterBox(s, 34, 58, 'PARTNER', panel.partnerHeight, [
+      ['LV', String(panel.level)],
+      ['MINE', String(g.lines)],
+    ]);
   } else {
     drawPanelBox(s, 4, 26, 'SCORE', String(g.score));
     drawPanelBox(s, 34, 26, 'LEVEL', String(g.level));
@@ -203,4 +217,99 @@ function pad(n: number, width: number): string {
   let str = String(n);
   while (str.length < width) str = '0' + str;
   return str;
+}
+
+// ---------------------------------------------------------------- Bridge mode
+
+const GHOST: Pattern = ['22222222', '21111112', '21010102', '21101012', '21010102', '21101012', '21111112', '22222222'];
+
+function boxAt(s: Screen, x: number, w: number, y: number, h: number, label: string, value?: string): void {
+  s.rect(x, y, w, h, 0);
+  s.frame(x, y, w, h, 3);
+  s.text(label, x + 4, y + 4, 3);
+  if (value !== undefined) s.textRight(value, x + w - 4, y + h - 9, 3);
+}
+
+export interface BridgeView {
+  /** 'left' = host's half, 'right' = guest's half. */
+  side: 'left' | 'right';
+  partner: number[][];
+  lines: number;
+  level: number;
+  flashRows: number[];
+  flashTimer: number;
+}
+
+/**
+ * Bridge screen: my 10-wide half, the two partner columns nearest the seam,
+ * a meter showing how full each of the partner's rows is, and a slim panel.
+ */
+export function drawBridge(s: Screen, g: Game, v: BridgeView, curtainRows: number): void {
+  const left = v.side === 'left';
+  const wellX = left ? 8 : 72;
+  const seamX = left ? 88 : 56; // two partner columns
+  const meterX = left ? 104 : 52;
+  const panelX = left ? 108 : 0;
+  const wallX = left ? 0 : 152;
+  const seamCols = left ? [0, 1] : [8, 9];
+
+  s.clear(1);
+  for (let ty = 0; ty < SCREEN_H / TILE; ty++) s.pattern(wallX, ty * TILE, WALL);
+  s.rect(wellX, 0, WELL_W, ROWS * TILE, 0);
+  s.rect(seamX, 0, 16, ROWS * TILE, 0);
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const c = g.board[y][x];
+      if (c) drawTile(s, wellX + x * TILE, y * TILE, c);
+    }
+    seamCols.forEach((px, i) => {
+      if (v.partner[y][px]) s.pattern(seamX + i * TILE, y * TILE, GHOST);
+    });
+    // Partner row meter: solid when their half of the row is full.
+    const fill = v.partner[y].filter((c) => c !== 0).length;
+    s.rect(meterX, y * TILE, 4, TILE, 0);
+    if (fill === COLS) s.rect(meterX, y * TILE, 4, TILE, 3);
+    else if (fill > 0) {
+      const h = Math.max(1, Math.round((fill * 7) / COLS));
+      s.rect(meterX + 1, y * TILE + TILE - h, 2, h, 2);
+    }
+  }
+  // Dotted seam line between my half and the partner's.
+  const lineX = left ? seamX : seamX + 15;
+  for (let y = 0; y < ROWS * TILE; y += 2) s.px(lineX, y, 2);
+
+  if (g.piece) {
+    for (const [x, y] of g.cellsOf(g.piece)) {
+      if (y >= 0) drawTile(s, wellX + x * TILE, y * TILE, g.piece.type);
+    }
+  }
+
+  // Flash rows that were just cleared, across the whole width.
+  if (v.flashTimer > 0 && Math.floor(v.flashTimer / 4) % 2 === 0) {
+    for (const y of v.flashRows) s.rect(left ? 8 : 52, y * TILE, 100, TILE, 3);
+  }
+
+  for (let i = 0; i < Math.min(curtainRows, ROWS); i++) {
+    const y = ROWS - 1 - i;
+    for (let x = 0; x < COLS; x++) s.pattern(wellX + x * TILE, y * TILE, CURTAIN);
+  }
+
+  const pw = 52;
+  boxAt(s, panelX + 2, pw - 4, 4, 26, 'LINES', String(v.lines));
+  boxAt(s, panelX + 2, pw - 4, 34, 26, 'LEVEL', String(v.level));
+  boxAt(s, panelX + 2, pw - 4, 64, 30, 'BRIDGE');
+  s.textCentered(left ? 'YOU >' : '< YOU', panelX + pw / 2, 80, 2);
+  boxAt(s, panelX + 2, pw - 4, 98, 42, 'NEXT');
+  drawPieceCentered(s, g.next, panelX + pw / 2, 124);
+}
+
+/** Message box centred on a Bridge player's own half. */
+export function drawBridgeMessage(s: Screen, side: 'left' | 'right', lines: string[]): void {
+  const cx = side === 'left' ? 48 : 112;
+  const h = lines.length * 9 + 9;
+  const y = Math.round(72 - h / 2);
+  s.rect(cx - 34, y, 68, h, 0);
+  s.frame(cx - 34, y, 68, h, 3);
+  lines.forEach((line, i) => s.textCentered(line, cx, y + 6 + i * 9, 3));
 }

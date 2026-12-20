@@ -18,7 +18,8 @@ export const NO_INPUT: InputFrame = { left: false, right: false, down: false, a:
 export type GameEvent =
   | { type: 'move' }
   | { type: 'rotate' }
-  | { type: 'lock' }
+  /** A piece landed. `cells` are its final board positions (used by Bridge mode). */
+  | { type: 'lock'; cells: Cell[]; piece: PieceType }
   | { type: 'clear'; lines: number }
   | { type: 'levelup'; level: number }
   | { type: 'gameover' };
@@ -43,6 +44,16 @@ export const CLEAR_FRAMES = 28;
 /** Pause between a piece locking and the next one appearing. */
 const SPAWN_DELAY = 8;
 const LINE_SCORES = [0, 40, 100, 300, 1200];
+
+export interface GameOptions {
+  /**
+   * Bridge mode: full rows are NOT cleared locally. The match decides when a
+   * row is full on both phones and calls applyExternalClear().
+   */
+  linked?: boolean;
+  /** If false, the level only changes through setLevel() (co-op modes). Default true. */
+  autoLevel?: boolean;
+}
 
 /**
  * The whole game for one player. Fully deterministic: the same seed plus the
@@ -75,8 +86,16 @@ export class Game {
   private softCells = 0;
   /** Garbage rows waiting to be added (head-to-head). Each entry is the hole column. */
   private pendingGarbage: number[] = [];
+  /** Garbage rows waiting to be removed (Team mode help). */
+  private pendingCleanup = 0;
+  /** While above zero, pieces fall at half speed (Team mode help). */
+  slowFrames = 0;
+  private readonly linked: boolean;
+  private readonly autoLevel: boolean;
 
-  constructor(seed: number, startLevel = 0) {
+  constructor(seed: number, startLevel = 0, options: GameOptions = {}) {
+    this.linked = options.linked ?? false;
+    this.autoLevel = options.autoLevel ?? true;
     this.rng = new Rng(seed);
     this.startLevel = startLevel;
     this.level = startLevel;
@@ -90,6 +109,7 @@ export class Game {
   step(input: InputFrame): GameEvent[] {
     const events: GameEvent[] = [];
     this.frame++;
+    if (this.slowFrames > 0) this.slowFrames--;
     if (!this.over) {
       if (this.clearTimer > 0) {
         if (--this.clearTimer === 0) {
@@ -110,6 +130,32 @@ export class Game {
   /** Queue rows from the opponent. They rise from the bottom before the next piece appears. */
   queueGarbage(holeColumns: number[]): void {
     this.pendingGarbage.push(...holeColumns);
+  }
+
+  /** Queue removal of the lowest `count` garbage rows (applied before the next piece appears). */
+  queueCleanup(count: number): void {
+    this.pendingCleanup += count;
+  }
+
+  setLevel(level: number): void {
+    this.level = Math.max(level, this.startLevel);
+  }
+
+  /**
+   * Remove these rows right now (Bridge mode, when a row is full on both
+   * phones). Everything above drops down; a falling piece is nudged up if a
+   * dropped block would overlap it.
+   */
+  applyExternalClear(rows: number[]): void {
+    removeRows(this.board, rows);
+    const p = this.piece;
+    if (p) {
+      let tries = 0;
+      while (this.collides(p) && tries++ < 4) p.y--;
+      if (this.collides(p)) {
+        this.over = true;
+      }
+    }
   }
 
   /** How many rows tall the settled stack is (0-18). Shown to the opponent. */
@@ -173,7 +219,8 @@ export class Game {
   }
 
   private gravity(): number {
-    return GRAVITY[Math.min(this.level, GRAVITY.length - 1)];
+    const g = GRAVITY[Math.min(this.level, GRAVITY.length - 1)];
+    return this.slowFrames > 0 ? g * 2 : g;
   }
 
   private rollPiece(previous: number): PieceType {
@@ -202,6 +249,14 @@ export class Game {
   }
 
   private applyGarbage(): void {
+    if (this.pendingCleanup > 0) {
+      const rows: number[] = [];
+      for (let y = ROWS - 1; y >= 0 && rows.length < this.pendingCleanup; y--) {
+        if (this.board[y].indexOf(GARBAGE) !== -1) rows.push(y);
+      }
+      removeRows(this.board, rows);
+      this.pendingCleanup = 0;
+    }
     for (const hole of this.pendingGarbage) {
       const top = this.board.shift()!;
       if (top.some((c) => c !== 0)) this.over = true;
@@ -246,18 +301,24 @@ export class Game {
 
   private lock(events: GameEvent[]): void {
     const p = this.piece!;
+    const cells = this.cellsOf(p);
     let aboveTop = false;
-    for (const [x, y] of this.cellsOf(p)) {
+    for (const [x, y] of cells) {
       if (y < 0) aboveTop = true;
       else this.board[y][x] = p.type;
     }
     this.piece = null;
     this.score += this.softCells;
-    events.push({ type: 'lock' });
+    events.push({ type: 'lock', cells, piece: p.type });
 
     if (aboveTop) {
       this.over = true;
       events.push({ type: 'gameover' });
+      return;
+    }
+
+    if (this.linked) {
+      this.spawnTimer = SPAWN_DELAY;
       return;
     }
 
@@ -274,7 +335,7 @@ export class Game {
       this.lines += n;
       events.push({ type: 'clear', lines: n });
       const newLevel = Math.max(this.startLevel, Math.floor(this.lines / 10));
-      if (newLevel > this.level) {
+      if (this.autoLevel && newLevel > this.level) {
         this.level = newLevel;
         events.push({ type: 'levelup', level: newLevel });
       }
@@ -284,13 +345,19 @@ export class Game {
   }
 
   private removeClearedRows(): void {
-    const kept = this.board.filter((_, y) => this.clearingRows.indexOf(y) === -1);
-    while (kept.length < ROWS) kept.unshift(emptyRow());
-    this.board.splice(0, ROWS, ...kept);
+    removeRows(this.board, this.clearingRows);
     this.clearingRows = [];
   }
 }
 
-function emptyRow(): number[] {
+/** Removes the given rows in place; rows above drop down and empty rows fill the top. */
+export function removeRows(board: number[][], rows: number[]): void {
+  if (rows.length === 0) return;
+  const kept = board.filter((_, y) => rows.indexOf(y) === -1);
+  while (kept.length < ROWS) kept.unshift(emptyRow());
+  board.splice(0, ROWS, ...kept);
+}
+
+export function emptyRow(): number[] {
   return new Array<number>(COLS).fill(0);
 }
