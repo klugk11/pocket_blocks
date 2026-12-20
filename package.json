@@ -1,0 +1,24 @@
+{
+  "name": "pocket-blocks",
+  "version": "0.1.0",
+  "description": "Retro handheld-style falling-block game for two",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/klugk11/pocket_blocks.git"
+  },
+  "bugs": {
+    "url": "https://github.com/klugk11/pocket_blocks/issues"
+  },
+  "homepage": "https://github.com/klugk11/pocket_blocks#readme",
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1d1d22" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pocket Blocks" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Pocket Blocks</title>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="bezel">
+        <div class="bezel-top">
+          <span class="rule"></span>
+          <span class="bezel-label">PIXEL MATRIX DISPLAY</span>
+          <span class="rule"></span>
+        </div>
+        <div class="bezel-body">
+          <div class="power">
+            <span id="led" class="led"></span>
+            <span class="power-label">POWER</span>
+          </div>
+          <div id="screen-wrap" class="screen-wrap">
+            <canvas id="screen" width="160" height="144"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <div class="brand">Pocket <span>Blocks</span></div>
+
+      <section class="controls">
+        <div id="dpad" class="dpad" aria-label="Direction pad">
+          <div class="dpad-cross">
+            <span class="arm arm-h"></span>
+            <span class="arm arm-v"></span>
+            <span class="hub"></span>
+          </div>
+        </div>
+
+        <div class="ab">
+          <div class="btn-hit btn-b" data-btn="b"><span class="face"></span><span class="label">B</span></div>
+          <div class="btn-hit btn-a" data-btn="a"><span class="face"></span><span class="label">A</span></div>
+        </div>
+
+        <div class="menu-buttons">
+          <div class="pill-hit" data-btn="select"><span class="pill"></span><span class="label">SELECT</span></div>
+          <div class="pill-hit" data-btn="start"><span class="pill"></span><span class="label">START</span></div>
+        </div>
+
+        <div class="speaker" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </section>
+    </main>
+
+    <div class="rotate-hint">Turn your phone upright to play</div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
