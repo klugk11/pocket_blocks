@@ -144,9 +144,8 @@ export function drawPauseScreen(s: Screen, menu: string[]): void {
 export interface TitleInfo {
   topScore: number;
   startLevel: number;
-  soundOn: boolean;
   frame: number;
-  /** 0 = 1 player, 1 = 2 player */
+  /** 0 = 1 player, 1 = 2 player, 2 = options */
   cursor: number;
 }
 
@@ -169,15 +168,14 @@ export function drawTitle(s: Screen, t: TitleInfo): void {
   for (const [x, y, type] of deco) drawTile(s, 4 + x * 8, 64 + y * 8, type);
 
   const blink = Math.floor(t.frame / 20) % 3 !== 2;
-  const items = ['1 PLAYER', '2 PLAYER'];
+  const items = ['1 PLAYER', '2 PLAYER', 'OPTIONS'];
   items.forEach((label, i) => {
-    const y = 80 + i * 10;
-    s.textCentered(label, SCREEN_W / 2, y, 3);
-    if (i === t.cursor && blink) s.text('>', SCREEN_W / 2 - 26, y, 3);
+    const y = 78 + i * 10;
+    s.text(label, SCREEN_W / 2 - 16, y, 3);
+    if (i === t.cursor && blink) s.text('>', SCREEN_W / 2 - 24, y, 3);
   });
-  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 104, 2);
-  s.textCentered('TOP ' + pad(t.topScore, 6), SCREEN_W / 2, 116, 2);
-  s.textCentered('SELECT: SOUND ' + (t.soundOn ? 'ON' : 'OFF'), SCREEN_W / 2, 130, 2);
+  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 114, 2);
+  s.textCentered('TOP ' + pad(t.topScore, 6), SCREEN_W / 2, 126, 2);
 }
 
 /** Full-screen framed page used by the 2-player lobby. */

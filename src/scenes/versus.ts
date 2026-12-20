@@ -10,8 +10,9 @@ import {
   randomCode,
 } from '../net/transport';
 import { randomSeed } from '../rng';
+import { MusicMode } from '../music';
 import { Screen } from '../screen';
-import { menuLines, playEvents, readInput } from './common';
+import { DANGER_HEIGHT, menuLines, playEvents, readInput } from './common';
 
 type State =
   | 'menu' // HOST / JOIN / BACK
@@ -73,7 +74,7 @@ export class VersusScene implements Scene {
   update(f: Frame): Scene | void {
     this.frame++;
     const { app } = this;
-    if (pressed(f, 'select') && this.state !== 'playing') app.toggleSound();
+    if (pressed(f, 'select')) app.toggleMusic();
 
     if (this.connected) {
       if (this.frame - this.lastPing >= PING_EVERY) {
@@ -151,6 +152,11 @@ export class VersusScene implements Scene {
         if (pressed(f, 'a') || pressed(f, 'b') || pressed(f, 'start')) return this.leave();
         return;
     }
+  }
+
+  music(): MusicMode {
+    if (this.state !== 'playing' || !this.game) return null;
+    return this.game.stackHeight() >= DANGER_HEIGHT ? 'danger' : 'normal';
   }
 
   onHidden(): void {
@@ -404,7 +410,7 @@ export class VersusScene implements Scene {
         drawPage(s, '2 PLAYER', ['ONLINE PLAY', 'IS NOT SET UP', 'YET', '', 'B: BACK']);
         return;
       case 'menu':
-        drawPage(s, '2 PLAYER', [...menuLines(MENU_ITEMS, this.menuCursor), '', '', 'SELECT: SOUND ' + (this.app.sound.enabled ? 'ON' : 'OFF')], 44);
+        drawPage(s, '2 PLAYER', menuLines(MENU_ITEMS, this.menuCursor), 50);
         return;
       case 'connecting':
         drawPage(s, '2 PLAYER', ['CONNECTING' + '...'.slice(0, (this.frame >> 4) % 4), '', '', 'B: CANCEL']);

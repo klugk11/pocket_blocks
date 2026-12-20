@@ -15,6 +15,11 @@ export class Sound {
     this.enabled = enabled;
   }
 
+  /** The shared audio context, once unlocked (music uses it too). */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
   /** Must be called from inside a user gesture (tap or key press). */
   unlock(): void {
     try {
@@ -79,6 +84,7 @@ export class Sound {
     osc.type = 'square';
     osc.frequency.setValueAtTime(freq, t);
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    gain.gain.value = 0; // avoid a click before the scheduled start
     gain.gain.setValueAtTime(volume, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(gain);

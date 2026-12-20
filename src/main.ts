@@ -4,6 +4,7 @@ import { Input } from './input';
 import { firebaseConfig } from './net/firebase-config';
 import { localFactory } from './net/local';
 import { TransportFactory } from './net/transport';
+import { OptionsScene } from './scenes/options';
 import { SoloScene } from './scenes/solo';
 import { TitleScene } from './scenes/title';
 import { VersusScene } from './scenes/versus';
@@ -27,6 +28,7 @@ const app = new App();
 app.makeTitle = () => new TitleScene(app);
 app.makeSolo = () => new SoloScene(app);
 app.makeVersus = () => new VersusScene(app);
+app.makeOptions = () => new OptionsScene(app);
 
 // ?net=local links two tabs of one browser, for testing without a server.
 if (new URLSearchParams(location.search).get('net') === 'local') app.netFactory = localFactory;
@@ -115,6 +117,7 @@ function loop(now: number): void {
       if (next) scene = next;
       acc -= STEP_MS;
     }
+    app.music.update(scene.music ? scene.music() : null);
     scene.render(screen);
     screen.present();
     // Never interrupt a game: apply an update only while on the title screen.

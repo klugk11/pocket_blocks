@@ -2,12 +2,12 @@ import { App, Frame, Scene, pressed } from '../app';
 import { drawGame, drawPauseScreen, drawWellMessage } from '../draw';
 import { Game, ROWS } from '../game';
 import { randomSeed } from '../rng';
+import { MusicMode } from '../music';
 import { Screen } from '../screen';
-import { CURTAIN_FRAMES_PER_ROW, menuLines, playEvents, readInput } from './common';
+import { CURTAIN_FRAMES_PER_ROW, DANGER_HEIGHT, menuLines, playEvents, readInput } from './common';
 
 type State = 'playing' | 'paused' | 'over';
 
-const PAUSE_ITEMS = ['CONTINUE', 'QUIT'];
 const OVER_WAIT = ROWS * CURTAIN_FRAMES_PER_ROW + 30;
 
 export class SoloScene implements Scene {
@@ -30,7 +30,7 @@ export class SoloScene implements Scene {
 
   update(f: Frame): Scene | void {
     const { app, game } = this;
-    if (pressed(f, 'select')) app.toggleSound();
+    if (pressed(f, 'select')) app.toggleMusic();
 
     switch (this.state) {
       case 'playing':
@@ -48,22 +48,18 @@ export class SoloScene implements Scene {
         return;
 
       case 'paused':
-        if (pressed(f, 'up') || pressed(f, 'down')) {
-          this.pauseCursor = 1 - this.pauseCursor;
-          app.sound.select();
-        }
+        if (pressed(f, 'up')) this.movePause(-1);
+        if (pressed(f, 'down')) this.movePause(1);
+        if (pressed(f, 'b')) return this.resume();
         if (pressed(f, 'start') || pressed(f, 'a')) {
-          if (this.pauseCursor === 1) {
+          if (this.pauseCursor === 0) return this.resume();
+          if (this.pauseCursor === 1) app.toggleMusic();
+          if (this.pauseCursor === 2) {
             app.submitScore(game.score);
             return app.makeTitle();
           }
-          this.state = 'playing';
-          app.sound.pause();
         }
-        if (pressed(f, 'b')) {
-          this.state = 'playing';
-          app.sound.pause();
-        }
+        if ((pressed(f, 'left') || pressed(f, 'right')) && this.pauseCursor === 1) app.toggleMusic();
         return;
 
       case 'over':
@@ -71,6 +67,25 @@ export class SoloScene implements Scene {
         if (this.overFrame > OVER_WAIT && (pressed(f, 'start') || pressed(f, 'a'))) return app.makeTitle();
         return;
     }
+  }
+
+  music(): MusicMode {
+    if (this.state !== 'playing') return null;
+    return this.game.stackHeight() >= DANGER_HEIGHT ? 'danger' : 'normal';
+  }
+
+  private resume(): void {
+    this.state = 'playing';
+    this.app.sound.pause();
+  }
+
+  private movePause(d: number): void {
+    this.pauseCursor = (this.pauseCursor + d + 3) % 3;
+    this.app.sound.select();
+  }
+
+  private pauseItems(): string[] {
+    return ['CONTINUE', 'MUSIC: ' + (this.app.music.enabled ? 'ON' : 'OFF'), 'QUIT'];
   }
 
   render(s: Screen): void {
@@ -81,7 +96,7 @@ export class SoloScene implements Scene {
         break;
       case 'paused':
         drawGame(s, game, 0);
-        drawPauseScreen(s, menuLines(PAUSE_ITEMS, this.pauseCursor));
+        drawPauseScreen(s, menuLines(this.pauseItems(), this.pauseCursor));
         break;
       case 'over': {
         const rows = Math.floor(this.overFrame / CURTAIN_FRAMES_PER_ROW);

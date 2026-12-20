@@ -12,13 +12,16 @@ export class TitleScene implements Scene {
     this.frame++;
     const { app } = this;
     if (pressed(f, 'up') || pressed(f, 'down')) {
-      this.cursor = 1 - this.cursor;
+      this.cursor = (this.cursor + (pressed(f, 'up') ? 2 : 1)) % 3;
       app.sound.select();
     }
     if (pressed(f, 'left')) app.setStartLevel(app.startLevel - 1);
     if (pressed(f, 'right')) app.setStartLevel(app.startLevel + 1);
-    if (pressed(f, 'select')) app.toggleSound();
     if (pressed(f, 'start') || pressed(f, 'a')) {
+      if (this.cursor === 2) {
+        app.sound.select();
+        return app.makeOptions();
+      }
       app.sound.start();
       return this.cursor === 0 ? app.makeSolo() : app.makeVersus();
     }
@@ -29,7 +32,6 @@ export class TitleScene implements Scene {
     drawTitle(s, {
       topScore: app.topScore,
       startLevel: app.startLevel,
-      soundOn: app.sound.enabled,
       frame: this.frame,
       cursor: this.cursor,
     });
