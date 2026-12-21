@@ -57,6 +57,15 @@ export class Sound {
       for (let i = 0; i < lines + 1; i++) this.tone(660 + i * 110, 0.07, i * 0.05, 0.05);
     }
   }
+  /** Bumper crop: a rising run that climbs higher with each chain step. */
+  chain(step: number): void {
+    const base = 523 * Math.pow(2, (step - 2) / 6);
+    [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(base * m, 0.08, i * 0.05, 0.06));
+  }
+  /** Plantings dropping into place after a harvest. */
+  settle(): void {
+    this.tone(300, 0.06, 0, 0.04, 180);
+  }
   levelUp(): void {
     [784, 988, 1175].forEach((f, i) => this.tone(f, 0.08, 0.35 + i * 0.07, 0.05));
   }

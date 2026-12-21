@@ -27,8 +27,16 @@ export function playEvents(app: App, events: GameEvent[]): void {
         app.sound.lock();
         break;
       case 'clear':
-        app.sound.clear(e.lines);
-        app.vibrate(e.lines >= 4 ? [30, 40, 30, 40, 60] : 25);
+        if (e.chain >= 2) {
+          app.sound.chain(e.chain);
+          app.vibrate([30, 30, 30, 30, 30 * e.chain]);
+        } else {
+          app.sound.clear(e.lines);
+          app.vibrate(e.lines >= 4 ? [30, 40, 30, 40, 60] : 25);
+        }
+        break;
+      case 'settle':
+        app.sound.settle();
         break;
       case 'levelup':
         app.sound.levelUp();
@@ -52,4 +60,4 @@ export function menuLines(items: string[], cursor: number): string[] {
 }
 
 /** Stack height (rows) at which the music speeds up. */
-export const DANGER_HEIGHT = 13;
+export const DANGER_HEIGHT = 12;

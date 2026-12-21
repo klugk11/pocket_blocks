@@ -1,8 +1,18 @@
-import { Cell, GARBAGE, I, O, PIECE_CELLS, PieceType } from './pieces';
+import { Cell, GARBAGE, PIECE_CELLS, PIECE_GRID, PieceType, pickPlanting } from './pieces';
 import { Rng } from './rng';
 
-export const COLS = 10;
-export const ROWS = 18;
+/** The garden bed: 12 wide x 16 tall. */
+export const COLS = 12;
+export const ROWS = 16;
+
+/**
+ * Board cells hold `type | (id << 4)`: the low 4 bits are the planting type
+ * (1-10, or 11 for weeds) and the rest is which planting it came from. The id
+ * lets each planting settle as one clump after a harvest. 0 = empty.
+ */
+export function cellType(v: number): number {
+  return v & 15;
+}
 
 /** Buttons held during one 60 Hz frame. The game only ever sees this. */
 export interface InputFrame {
@@ -18,9 +28,12 @@ export const NO_INPUT: InputFrame = { left: false, right: false, down: false, a:
 export type GameEvent =
   | { type: 'move' }
   | { type: 'rotate' }
-  /** A piece landed. `cells` are its final board positions (used by Bridge mode). */
+  /** A planting landed. `cells` are its final board positions (used by Bridge mode). */
   | { type: 'lock'; cells: Cell[]; piece: PieceType }
-  | { type: 'clear'; lines: number }
+  /** Rows harvested. `chain` is 1 for a normal harvest, 2+ for a bumper crop. */
+  | { type: 'clear'; lines: number; chain: number }
+  /** A harvest left plantings hanging and they started to settle. */
+  | { type: 'settle' }
   | { type: 'levelup'; level: number }
   | { type: 'gameover' };
 
@@ -39,11 +52,14 @@ const DAS_DELAY = 14;
 const DAS_REPEAT = 5;
 /** Frames per row while soft-dropping. */
 const SOFT_DROP_INTERVAL = 2;
-/** Length of the line-clear flash. */
+/** Length of the harvest flash. */
 export const CLEAR_FRAMES = 28;
-/** Pause between a piece locking and the next one appearing. */
+/** Frames per row while hanging plantings settle. */
+const SETTLE_FRAMES = 3;
+/** Pause between a planting landing and the next one appearing. */
 const SPAWN_DELAY = 8;
-const LINE_SCORES = [0, 40, 100, 300, 1200];
+/** Points for harvesting 1-5 rows at once (5 is possible with a standing hedge). */
+const ROW_SCORES = [0, 40, 100, 300, 1200, 2000];
 
 export interface GameOptions {
   /**
@@ -59,6 +75,11 @@ export interface GameOptions {
  * The whole game for one player. Fully deterministic: the same seed plus the
  * same sequence of InputFrames always produces the same game. Rendering,
  * sound and networking live outside this class.
+ *
+ * After a harvest the cleared rows empty out, and every planting left
+ * hanging settles down as a clump (not row by row). If settling fills more
+ * rows, those are harvested too: a chain, or "bumper crop", worth more each
+ * step.
  */
 export class Game {
   readonly board: number[][];
@@ -69,13 +90,20 @@ export class Game {
   lines = 0;
   level: number;
   over = false;
-  /** Rows currently flashing before they are removed. */
+  /** Rows currently flashing before they are harvested. */
   clearingRows: number[] = [];
   clearTimer = 0;
+  /** Current chain step during a harvest sequence (0 when idle). */
+  chain = 0;
+  /** Biggest chain this game. */
+  bestChain = 0;
+  /** True while hanging plantings are dropping into place. */
+  settling = false;
   frame = 0;
 
   private readonly rng: Rng;
   private spawnTimer = 0;
+  private settleTimer = 0;
   private gravityCounter = 0;
   private prev: InputFrame = NO_INPUT;
   private dasDir = 0;
@@ -84,12 +112,14 @@ export class Game {
   /** Soft drop needs Down released and pressed again after a new piece spawns. */
   private softArmed = true;
   private softCells = 0;
-  /** Garbage rows waiting to be added (head-to-head). Each entry is the hole column. */
+  /** Weed rows waiting to rise from the soil. Each entry is that row's gap column. */
   private pendingGarbage: number[] = [];
-  /** Garbage rows waiting to be removed (Team mode help). */
+  /** Weed rows waiting to be pulled (Team mode help). */
   private pendingCleanup = 0;
   /** While above zero, pieces fall at half speed (Team mode help). */
   slowFrames = 0;
+  /** Next planting id (see cellType). */
+  private nextId = 1;
   private readonly linked: boolean;
   private readonly autoLevel: boolean;
 
@@ -112,9 +142,11 @@ export class Game {
     if (this.slowFrames > 0) this.slowFrames--;
     if (!this.over) {
       if (this.clearTimer > 0) {
-        if (--this.clearTimer === 0) {
-          this.removeClearedRows();
-          this.spawnTimer = SPAWN_DELAY;
+        if (--this.clearTimer === 0) this.harvestRows(events);
+      } else if (this.settling) {
+        if (++this.settleTimer >= SETTLE_FRAMES) {
+          this.settleTimer = 0;
+          if (!this.settleStep()) this.afterSettled(events);
         }
       } else if (this.spawnTimer > 0) {
         if (--this.spawnTimer === 0) this.spawn(events);
@@ -127,12 +159,12 @@ export class Game {
     return events;
   }
 
-  /** Queue rows from the opponent. They rise from the bottom before the next piece appears. */
+  /** Queue weed rows. They rise from the soil before the next planting appears. */
   queueGarbage(holeColumns: number[]): void {
     this.pendingGarbage.push(...holeColumns);
   }
 
-  /** Queue removal of the lowest `count` garbage rows (applied before the next piece appears). */
+  /** Queue pulling the lowest `count` weed rows (applied before the next planting appears). */
   queueCleanup(count: number): void {
     this.pendingCleanup += count;
   }
@@ -152,13 +184,11 @@ export class Game {
     if (p) {
       let tries = 0;
       while (this.collides(p) && tries++ < 4) p.y--;
-      if (this.collides(p)) {
-        this.over = true;
-      }
+      if (this.collides(p)) this.over = true;
     }
   }
 
-  /** How many rows tall the settled stack is (0-18). Shown to the opponent. */
+  /** How many rows tall the settled stack is (0-16). Shown to the other player. */
   stackHeight(): number {
     for (let y = 0; y < ROWS; y++) {
       if (this.board[y].some((c) => c !== 0)) return ROWS - y;
@@ -169,6 +199,8 @@ export class Game {
   cellsOf(p: ActivePiece): Cell[] {
     return PIECE_CELLS[p.type][p.rot].map(([cx, cy]) => [p.x + cx, p.y + cy] as Cell);
   }
+
+  // ------------------------------------------------------------ the falling piece
 
   private updatePiece(input: InputFrame, events: GameEvent[]): void {
     // Rotation: A = clockwise, B = counter-clockwise, on press only.
@@ -224,10 +256,10 @@ export class Game {
   }
 
   private rollPiece(previous: number): PieceType {
-    // Roll 1-8; on 8 or a repeat, roll once more. Makes back-to-back repeats rarer.
-    let t = this.rng.int(8) + 1;
-    if (t === 8 || t === previous) t = this.rng.int(7) + 1;
-    return t as PieceType;
+    let t = pickPlanting(this.level, this.rng.next(), this.rng.next());
+    // Re-roll once on a repeat, so the same planting twice in a row is rarer.
+    if (t === previous) t = pickPlanting(this.level, this.rng.next(), this.rng.next());
+    return t;
   }
 
   private spawn(events: GameEvent[]): void {
@@ -238,7 +270,10 @@ export class Game {
     }
     const type = this.next;
     this.next = this.rollPiece(type);
-    this.piece = { type, rot: 0, x: type === O ? 4 : 3, y: type === O ? 0 : -1 };
+    // Centre the piece and put its top row of cells on the top row of the bed.
+    const cells = PIECE_CELLS[type][0];
+    const top = Math.min(...cells.map((c) => c[1]));
+    this.piece = { type, rot: 0, x: Math.floor((COLS - PIECE_GRID[type]) / 2), y: -top };
     this.gravityCounter = 0;
     this.softCells = 0;
     if (this.prev.down) this.softArmed = false;
@@ -252,7 +287,7 @@ export class Game {
     if (this.pendingCleanup > 0) {
       const rows: number[] = [];
       for (let y = ROWS - 1; y >= 0 && rows.length < this.pendingCleanup; y--) {
-        if (this.board[y].indexOf(GARBAGE) !== -1) rows.push(y);
+        if (this.board[y].some((c) => cellType(c) === GARBAGE)) rows.push(y);
       }
       removeRows(this.board, rows);
       this.pendingCleanup = 0;
@@ -260,7 +295,9 @@ export class Game {
     for (const hole of this.pendingGarbage) {
       const top = this.board.shift()!;
       if (top.some((c) => c !== 0)) this.over = true;
-      const row = new Array<number>(COLS).fill(GARBAGE);
+      // Each weed row is its own clump, so it settles as one.
+      const v = GARBAGE | (this.nextId++ << 4);
+      const row = new Array<number>(COLS).fill(v);
       row[hole] = 0;
       this.board.push(row);
     }
@@ -285,12 +322,12 @@ export class Game {
 
   private rotate(dir: number, events: GameEvent[]): void {
     const p = this.piece!;
-    if (p.type === O) return;
     const rot = (p.rot + dir + 4) % 4;
-    // Small wall kicks so rotating next to a wall nudges the piece instead of failing.
-    const kicks = p.type === I ? [0, -1, 1, -2, 2] : [0, -1, 1];
-    for (const k of kicks) {
-      const candidate = { ...p, rot, x: p.x + k };
+    if (PIECE_CELLS[p.type][rot] === PIECE_CELLS[p.type][p.rot]) return; // shapes that don't turn
+    // Wall kicks: nudge sideways (and up one row) instead of failing.
+    const kicks: [number, number][] = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1]];
+    for (const [kx, ky] of kicks) {
+      const candidate = { ...p, rot, x: p.x + kx, y: p.y + ky };
       if (!this.collides(candidate)) {
         this.piece = candidate;
         events.push({ type: 'rotate' });
@@ -302,10 +339,11 @@ export class Game {
   private lock(events: GameEvent[]): void {
     const p = this.piece!;
     const cells = this.cellsOf(p);
+    const v = p.type | (this.nextId++ << 4);
     let aboveTop = false;
     for (const [x, y] of cells) {
       if (y < 0) aboveTop = true;
-      else this.board[y][x] = p.type;
+      else this.board[y][x] = v;
     }
     this.piece = null;
     this.score += this.softCells;
@@ -316,38 +354,131 @@ export class Game {
       events.push({ type: 'gameover' });
       return;
     }
-
     if (this.linked) {
       this.spawnTimer = SPAWN_DELAY;
       return;
     }
+    this.chain = 0;
+    if (!this.startHarvest(events)) this.spawnTimer = SPAWN_DELAY;
+  }
 
+  // ------------------------------------------------------------ harvest and settling
+
+  /** Starts a harvest if any rows are full. Returns false if there were none. */
+  private startHarvest(events: GameEvent[]): boolean {
     const full: number[] = [];
     this.board.forEach((row, y) => {
       if (row.every((c) => c !== 0)) full.push(y);
     });
+    if (full.length === 0) return false;
 
-    if (full.length > 0) {
-      const n = full.length;
-      this.clearingRows = full;
-      this.clearTimer = CLEAR_FRAMES;
-      this.score += LINE_SCORES[n] * (this.level + 1);
-      this.lines += n;
-      events.push({ type: 'clear', lines: n });
-      const newLevel = Math.max(this.startLevel, Math.floor(this.lines / 10));
-      if (this.autoLevel && newLevel > this.level) {
-        this.level = newLevel;
-        events.push({ type: 'levelup', level: newLevel });
-      }
-    } else {
+    this.chain++;
+    this.bestChain = Math.max(this.bestChain, this.chain);
+    const n = full.length;
+    this.clearingRows = full;
+    this.clearTimer = CLEAR_FRAMES;
+    this.score += ROW_SCORES[Math.min(n, 5)] * (this.level + 1) * this.chain;
+    this.lines += n;
+    events.push({ type: 'clear', lines: n, chain: this.chain });
+    const newLevel = Math.max(this.startLevel, Math.floor(this.lines / 10));
+    if (this.autoLevel && newLevel > this.level) {
+      this.level = newLevel;
+      events.push({ type: 'levelup', level: newLevel });
+    }
+    return true;
+  }
+
+  /** The flash is over: empty the harvested rows and let hanging plantings settle. */
+  private harvestRows(events: GameEvent[]): void {
+    for (const y of this.clearingRows) this.board[y] = emptyRow();
+    this.clearingRows = [];
+    this.settling = true;
+    this.settleTimer = 0;
+    // Do the first drop straight away so a harvest with nothing hanging doesn't pause.
+    if (this.settleStep()) events.push({ type: 'settle' });
+    else this.afterSettled(events);
+  }
+
+  private afterSettled(events: GameEvent[]): void {
+    this.settling = false;
+    if (!this.startHarvest(events)) {
+      this.chain = 0;
       this.spawnTimer = SPAWN_DELAY;
     }
   }
 
-  private removeClearedRows(): void {
-    removeRows(this.board, this.clearingRows);
-    this.clearingRows = [];
+  /**
+   * Drops every hanging clump by one row, all at once. A clump is a group of
+   * touching cells from the same planting (a harvest can split one planting
+   * into two clumps). Returns false when nothing could move.
+   */
+  private settleStep(): boolean {
+    const clumps = findClumps(this.board);
+    const owner: number[][] = this.board.map((row) => row.map(() => -1));
+    clumps.forEach((cl, i) => cl.forEach(([x, y]) => (owner[y][x] = i)));
+
+    // A clump falls if every cell under it is empty, part of itself, or part
+    // of a clump that is also falling. Work it out until nothing changes.
+    const falling = new Array<boolean>(clumps.length).fill(false);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      clumps.forEach((cl, i) => {
+        if (falling[i]) return;
+        const free = cl.every(([x, y]) => {
+          if (y + 1 >= ROWS) return false;
+          const below = owner[y + 1][x];
+          return below === -1 || below === i || falling[below];
+        });
+        if (free) {
+          falling[i] = true;
+          changed = true;
+        }
+      });
+    }
+    if (!falling.some((f) => f)) return false;
+
+    // Lift all falling cells, then put them back one row lower.
+    const lifted: [number, number, number][] = [];
+    clumps.forEach((cl, i) => {
+      if (!falling[i]) return;
+      for (const [x, y] of cl) {
+        lifted.push([x, y + 1, this.board[y][x]]);
+        this.board[y][x] = 0;
+      }
+    });
+    for (const [x, y, v] of lifted) this.board[y][x] = v;
+    return true;
   }
+}
+
+/** Groups of touching cells with the same value (same planting, same id). */
+function findClumps(board: number[][]): Cell[][] {
+  const seen = board.map((row) => row.map(() => false));
+  const clumps: Cell[][] = [];
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (board[y][x] === 0 || seen[y][x]) continue;
+      const v = board[y][x];
+      const clump: Cell[] = [];
+      const stack: Cell[] = [[x, y]];
+      seen[y][x] = true;
+      while (stack.length) {
+        const [cx, cy] = stack.pop()!;
+        clump.push([cx, cy]);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !seen[ny][nx] && board[ny][nx] === v) {
+            seen[ny][nx] = true;
+            stack.push([nx, ny]);
+          }
+        }
+      }
+      clumps.push(clump);
+    }
+  }
+  return clumps;
 }
 
 /** Removes the given rows in place; rows above drop down and empty rows fill the top. */

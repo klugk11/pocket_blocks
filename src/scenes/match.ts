@@ -1,7 +1,7 @@
 import { App, Frame, Scene, pressed } from '../app';
 import { BridgeLink } from '../bridge';
 import { drawBridge, drawBridgeMessage, drawCode, drawGame, drawPage, drawWellMessage, SidePanel } from '../draw';
-import { COLS, Game, GameEvent, NO_INPUT } from '../game';
+import { COLS, Game, GameEvent, NO_INPUT, ROWS } from '../game';
 import { MusicMode } from '../music';
 import {
   CODE_ALPHABET,
@@ -42,8 +42,8 @@ const MODE_HELP: Record<MatchMode, string[]> = {
 };
 const QUIT_ITEMS = ['CONTINUE', 'QUIT'];
 
-/** Versus: lines cleared at once -> rows sent to the rival. */
-const GARBAGE_FOR_LINES = [0, 0, 1, 2, 4];
+/** Versus: rows harvested at once -> weed rows sent to the rival (plus one per bumper-crop step). */
+const GARBAGE_FOR_LINES = [0, 0, 1, 2, 4, 5];
 /** Team: lines needed to win, together. */
 const TEAM_GOAL = 100;
 /** Team: junk rows rise every 20 s at first, down to every 6 s. */
@@ -58,7 +58,7 @@ const PING_EVERY = 60;
 /** No message for this long (6 s) means the other phone is gone. */
 const LINK_TIMEOUT = 360;
 const JOIN_TIMEOUT = 480;
-const OVER_WAIT = 18 * CURTAIN_FRAMES_PER_ROW;
+const OVER_WAIT = ROWS * CURTAIN_FRAMES_PER_ROW;
 
 type Outcome = 'win' | 'lose' | 'teamwin' | 'teamlose';
 
@@ -267,7 +267,7 @@ export class MatchScene implements Scene {
   private versusEvents(events: GameEvent[]): void {
     for (const e of events) {
       if (e.type === 'clear') {
-        const rows = GARBAGE_FOR_LINES[e.lines];
+        const rows = GARBAGE_FOR_LINES[Math.min(e.lines, 5)] + (e.chain - 1);
         if (rows > 0) {
           const hole = Math.floor(Math.random() * COLS);
           this.send({ t: 'garbage', holes: new Array<number>(rows).fill(hole) });
@@ -287,8 +287,10 @@ export class MatchScene implements Scene {
     for (const e of events) {
       if (e.type !== 'clear') continue;
       this.send({ t: 'lines', n: game.lines });
-      if (e.lines >= 2) this.send({ t: 'help', kind: 'clean', n: e.lines === 2 ? 1 : 2 });
-      if (e.lines >= 4) this.send({ t: 'help', kind: 'slow', n: SLOW_FRAMES });
+      // Bigger harvests and bumper crops pull more of your partner's weeds.
+      const clean = (e.lines >= 3 ? 2 : e.lines === 2 ? 1 : 0) + (e.chain - 1);
+      if (clean > 0) this.send({ t: 'help', kind: 'clean', n: clean });
+      if (e.lines >= 4 || e.chain >= 3) this.send({ t: 'help', kind: 'slow', n: SLOW_FRAMES });
     }
 
     // Junk rows keep rising, faster as the team clears more lines.
@@ -668,7 +670,7 @@ export class MatchScene implements Scene {
       this.state === 'result' && (this.outcome === 'lose' || this.outcome === 'teamlose')
         ? Math.floor((this.frame - this.stateStart) / CURTAIN_FRAMES_PER_ROW)
         : 0;
-    const message = this.messageLines(curtain >= 18 || curtain === 0);
+    const message = this.messageLines(curtain >= ROWS || curtain === 0);
 
     if (this.mode === 'bridge') {
       const side = this.isGuest ? 'right' : 'left';
