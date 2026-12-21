@@ -1,6 +1,16 @@
 import { App, Frame, Scene, pressed } from '../app';
 import { BridgeLink } from '../bridge';
-import { drawBridge, drawBridgeMessage, drawCode, drawGame, drawPage, drawWellMessage, SidePanel } from '../draw';
+import {
+  SidePanel,
+  bedCenterX,
+  drawBanner,
+  drawBridge,
+  drawBridgeMessage,
+  drawCode,
+  drawGame,
+  drawPage,
+  drawWellMessage,
+} from '../draw';
 import { COLS, Game, GameEvent, NO_INPUT, ROWS } from '../game';
 import { MusicMode } from '../music';
 import {
@@ -12,7 +22,7 @@ import {
   Transport,
   randomCode,
 } from '../net/transport';
-import { Cell } from '../pieces';
+import { Cell, PieceType } from '../pieces';
 import { randomSeed } from '../rng';
 import { Screen } from '../screen';
 import { load, save } from '../storage';
@@ -51,6 +61,10 @@ const PRESSURE_START = 1200;
 const PRESSURE_MIN = 360;
 /** Team: a 4-line clear slows the partner's pieces for 10 s. */
 const SLOW_FRAMES = 600;
+
+/** Seed packets: most you can hold, and how long a note stays on screen. */
+const MAX_SEEDS = 3;
+const BANNER_FRAMES = 75;
 
 const COUNTDOWN_FRAMES = 150;
 const FLASH_FRAMES = 28;
@@ -103,6 +117,10 @@ export class MatchScene implements Scene {
   private flashRows: number[] = [];
   private flashTimer = 0;
   private bridgeBest = Number(load('pb.bridgeBest') ?? 0) || 0;
+  // Seed packets (Team and Bridge)
+  private seeds = 0;
+  private banner: string[] = [];
+  private bannerTimer = 0;
   private newBest = false;
 
   constructor(private readonly app: App) {
@@ -114,8 +132,13 @@ export class MatchScene implements Scene {
   update(f: Frame): Scene | void {
     this.frame++;
     const { app } = this;
-    if (pressed(f, 'select')) app.toggleMusic();
+    // In a co-op round Select sends a seed packet; everywhere else it toggles music.
+    if (pressed(f, 'select')) {
+      if (this.state === 'playing' && this.mode !== 'versus' && !this.quitMenu) this.sendSeedPacket();
+      else app.toggleMusic();
+    }
     if (this.flashTimer > 0) this.flashTimer--;
+    if (this.bannerTimer > 0) this.bannerTimer--;
 
     if (this.connected) {
       if (this.frame - this.lastPing >= PING_EVERY) {
@@ -286,6 +309,7 @@ export class MatchScene implements Scene {
     const game = this.game!;
     for (const e of events) {
       if (e.type !== 'clear') continue;
+      if (e.lines >= 2 || e.chain >= 2) this.earnSeed();
       this.send({ t: 'lines', n: game.lines });
       // Bigger harvests and bumper crops pull more of your partner's weeds.
       const clean = (e.lines >= 3 ? 2 : e.lines === 2 ? 1 : 0) + (e.chain - 1);
@@ -348,6 +372,7 @@ export class MatchScene implements Scene {
     game.applyExternalClear(rows);
     this.flashRows = rows;
     this.flashTimer = FLASH_FRAMES;
+    if (rows.length >= 2) this.earnSeed();
     this.app.sound.clear(rows.length);
     this.app.vibrate(rows.length >= 4 ? [30, 40, 30, 40, 60] : 25);
     const level = this.level + Math.floor(link.lines / 10);
@@ -355,6 +380,35 @@ export class MatchScene implements Scene {
       game.setLevel(level);
       this.app.sound.levelUp();
     }
+  }
+
+  // ---------------------------------------------------------------- seed packets
+
+  private earnSeed(): void {
+    if (this.seeds >= MAX_SEEDS) return;
+    this.seeds++;
+    this.showBanner(['+1 SEED PACKET', 'SELECT: SEND IT']);
+  }
+
+  /** Give the falling planting to your partner; it becomes their very next one. */
+  private sendSeedPacket(): void {
+    if (this.seeds === 0) {
+      this.showBanner(['NO SEED PACKETS', 'HARVEST 2 ROWS']);
+      this.app.sound.select();
+      return;
+    }
+    const type = this.game?.giveAway();
+    if (!type) return; // nothing falling right now
+    this.seeds--;
+    this.send({ t: 'gift', p: type });
+    this.showBanner(['SEED PACKET SENT!']);
+    this.app.sound.start();
+    this.app.vibrate(30);
+  }
+
+  private showBanner(lines: string[]): void {
+    this.banner = lines;
+    this.bannerTimer = BANNER_FRAMES;
   }
 
   // ---------------------------------------------------------------- code entry
@@ -488,6 +542,14 @@ export class MatchScene implements Scene {
         this.app.vibrate(30);
         return;
 
+      case 'gift':
+        if (!inRound || !this.game) return;
+        this.game.receiveGift(msg.p as PieceType);
+        this.showBanner(['A GIFT FROM', 'YOUR PARTNER!']);
+        this.app.sound.levelUp();
+        this.app.vibrate([20, 40, 20]);
+        return;
+
       case 'place':
         if (!inRound || !this.link) return;
         this.link.applyPartnerPlace(msg.cells as Cell[], msg.p, msg.e);
@@ -548,6 +610,8 @@ export class MatchScene implements Scene {
     this.partnerLines = 0;
     this.pressure = 0;
     this.flashTimer = 0;
+    this.seeds = 0;
+    this.bannerTimer = 0;
     this.myReady = false;
     this.otherReady = false;
     this.quitMenu = false;
@@ -684,10 +748,12 @@ export class MatchScene implements Scene {
           level: game.level,
           flashRows: this.flashRows,
           flashTimer: this.flashTimer,
+          seeds: this.seeds,
         },
         curtain,
       );
       if (message) drawBridgeMessage(s, side, message);
+      else if (this.bannerTimer > 0 && this.state === 'playing') drawBanner(s, bedCenterX(side), this.banner);
       return;
     }
 
@@ -700,9 +766,11 @@ export class MatchScene implements Scene {
             teamLines: this.teamLines(),
             goal: TEAM_GOAL,
             level: game.level,
+            seeds: this.seeds,
           };
     drawGame(s, game, curtain, panel);
     if (message) drawWellMessage(s, message);
+    else if (this.bannerTimer > 0 && this.state === 'playing') drawBanner(s, bedCenterX('single'), this.banner);
   }
 
   private messageLines(ready: boolean): string[] | null {

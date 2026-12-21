@@ -120,6 +120,8 @@ export class Game {
   slowFrames = 0;
   /** Next planting id (see cellType). */
   private nextId = 1;
+  /** Plantings lined up after `next` (seed packets from a partner push in here). */
+  private queuedNext: PieceType[] = [];
   private readonly linked: boolean;
   private readonly autoLevel: boolean;
 
@@ -167,6 +169,25 @@ export class Game {
   /** Queue pulling the lowest `count` weed rows (applied before the next planting appears). */
   queueCleanup(count: number): void {
     this.pendingCleanup += count;
+  }
+
+  /**
+   * Seed packet: hand the falling planting to your partner. Your next planting
+   * appears straight away. Returns the planting given, or null if there's
+   * nothing falling right now.
+   */
+  giveAway(): PieceType | null {
+    if (!this.piece || this.over) return null;
+    const type = this.piece.type;
+    this.piece = null;
+    this.spawnTimer = 1;
+    return type;
+  }
+
+  /** A seed packet from your partner: it becomes your very next planting. */
+  receiveGift(type: PieceType): void {
+    this.queuedNext.unshift(this.next);
+    this.next = type;
   }
 
   setLevel(level: number): void {
@@ -269,7 +290,7 @@ export class Game {
       return;
     }
     const type = this.next;
-    this.next = this.rollPiece(type);
+    this.next = this.queuedNext.length > 0 ? this.queuedNext.shift()! : this.rollPiece(type);
     // Centre the piece and put its top row of cells on the top row of the bed.
     const cells = PIECE_CELLS[type][0];
     const top = Math.min(...cells.map((c) => c[1]));

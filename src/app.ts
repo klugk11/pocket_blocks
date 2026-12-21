@@ -40,6 +40,7 @@ export class App {
   makeSolo!: () => Scene;
   makeVersus!: () => Scene;
   makeOptions!: () => Scene;
+  makeHowTo!: () => Scene;
 
   constructor() {
     this.sound = new Sound(load('pb.sound') !== '0');
