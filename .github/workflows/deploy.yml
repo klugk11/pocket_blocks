@@ -1,8 +1,13 @@
 name: Build and deploy
 
+# One GitHub Pages site holds two builds:
+#   /            the current game, built from main
+#   /remake/     the work-in-progress remake, built from the remake branch
+# A push to either branch rebuilds and redeploys both, so neither disappears.
+
 on:
   push:
-    branches: [main]
+    branches: [main, remake]
   pull_request:
   workflow_dispatch:
 
@@ -12,11 +17,14 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # One deploy at a time for the whole site (both branches share it).
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build:
+  check:
+    # Pull requests: just make sure the branch builds.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,13 +34,49 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
         with:
-          path: dist
+          ref: main
+          path: main
+      - name: Check out remake (if it exists)
+        id: remake
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${{ github.repository }}" remake >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.remake.outputs.exists == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: remake
+          path: remake
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build main
+        working-directory: main
+        run: npm ci && npm run build
+      - name: Build remake
+        if: steps.remake.outputs.exists == 'true'
+        working-directory: remake
+        run: npm ci && npm run build
+      - name: Assemble site
+        run: |
+          mkdir site
+          cp -r main/dist/. site/
+          if [ -d remake/dist ]; then
+            mkdir site/remake
+            cp -r remake/dist/. site/remake/
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
 
   deploy:
-    # Only publish from main; pull requests just get a build check.
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
