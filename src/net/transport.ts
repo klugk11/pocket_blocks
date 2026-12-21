@@ -31,7 +31,7 @@ export type NetMessage =
   /** Sender left the match. */
   | { t: 'bye' };
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type Role = 'host' | 'guest';
 

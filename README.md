@@ -1,4 +1,6 @@
-# Pocket Blocks
+# Pocket Garden (working title)
+
+> `remake` branch: the garden remake, published as a test build at `/remake/`.
 
 A retro handheld-style falling-block puzzle game for two, playable in the phone's browser
 (installable to the home screen on iPhone and Android).
