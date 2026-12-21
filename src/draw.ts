@@ -173,7 +173,7 @@ function drawMeterBox(
 
 export type SidePanel =
   | { kind: 'versus'; rivalHeight: number; wins: number; losses: number }
-  | { kind: 'team'; partnerHeight: number; teamLines: number; goal: number; level: number };
+  | { kind: 'team'; partnerHeight: number; teamLines: number; goal: number; level: number; seeds: number };
 
 /** The in-game screen. Pass a 2-player panel to replace score/level with the other player's info. */
 export function drawGame(s: Screen, g: Game, overgrownRows: number, panel?: SidePanel): void {
@@ -197,7 +197,7 @@ export function drawGame(s: Screen, g: Game, overgrownRows: number, panel?: Side
     drawPanelBox(s, 4, 26, 'TEAM', panel.teamLines + '/' + panel.goal);
     drawMeterBox(s, 34, 56, 'PARTNER', panel.partnerHeight, [
       ['LV', String(panel.level)],
-      ['MINE', String(g.lines)],
+      ['SEED', String(panel.seeds)],
     ]);
   } else {
     drawPanelBox(s, 4, 26, 'HARVEST', String(g.score));
@@ -235,7 +235,7 @@ export interface TitleInfo {
   topScore: number;
   startLevel: number;
   frame: number;
-  /** 0 = 1 player, 1 = 2 player, 2 = options */
+  /** 0 = 1 player, 1 = 2 player, 2 = how to play, 3 = options */
   cursor: number;
 }
 
@@ -263,14 +263,14 @@ export function drawTitle(s: Screen, t: TitleInfo): void {
   for (let x = 0; x < SCREEN_W; x += TILE) s.pattern(x, 62, SOIL);
 
   const blink = Math.floor(t.frame / 20) % 3 !== 2;
-  const items = ['1 PLAYER', '2 PLAYER', 'OPTIONS'];
+  const items = ['1 PLAYER', '2 PLAYER', 'HOW TO PLAY', 'OPTIONS'];
   items.forEach((label, i) => {
-    const y = 78 + i * 10;
-    s.text(label, SCREEN_W / 2 - 16, y, 3);
-    if (i === t.cursor && blink) s.text('>', SCREEN_W / 2 - 24, y, 3);
+    const y = 75 + i * 9;
+    s.text(label, SCREEN_W / 2 - 22, y, 3);
+    if (i === t.cursor && blink) s.text('>', SCREEN_W / 2 - 30, y, 3);
   });
-  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 114, 2);
-  s.textCentered('BEST ' + pad(t.topScore, 6), SCREEN_W / 2, 126, 2);
+  s.textCentered('< LEVEL ' + t.startLevel + ' >', SCREEN_W / 2, 116, 2);
+  s.textCentered('BEST ' + pad(t.topScore, 6), SCREEN_W / 2, 127, 2);
 }
 
 /** Full-screen framed page used by menus and the 2-player lobby. */
@@ -327,6 +327,7 @@ export interface BridgeView {
   level: number;
   flashRows: number[];
   flashTimer: number;
+  seeds: number;
 }
 
 export function drawBridge(s: Screen, g: Game, v: BridgeView, overgrownRows: number): void {
@@ -374,7 +375,8 @@ export function drawBridge(s: Screen, g: Game, v: BridgeView, overgrownRows: num
   boxAt(s, panelX + 2, pw - 4, 4, 26, 'ROWS', String(v.lines));
   boxAt(s, panelX + 2, pw - 4, 34, 26, 'LEVEL', String(v.level));
   boxAt(s, panelX + 2, pw - 4, 64, 30, 'BRIDGE');
-  s.textCentered(left ? 'YOU >' : '< YOU', panelX + pw / 2, 80, 2);
+  s.textCentered(left ? 'YOU >' : '< YOU', panelX + pw / 2, 75, 2);
+  s.textCentered('SEED ' + v.seeds, panelX + pw / 2, 84, 3);
   boxAt(s, panelX + 2, pw - 4, 98, 42, 'NEXT');
   drawPieceCentered(s, g.next, panelX + pw / 2, 124, true);
 }
@@ -382,4 +384,41 @@ export function drawBridge(s: Screen, g: Game, v: BridgeView, overgrownRows: num
 /** Message box centred on a Bridge player's own half. */
 export function drawBridgeMessage(s: Screen, side: 'left' | 'right', lines: string[]): void {
   drawMessageAt(s, side === 'left' ? 48 : 112, lines);
+}
+
+// ---------------------------------------------------------------- banners and how-to art
+
+/** Horizontal centre of the bed for a screen layout. */
+export function bedCenterX(layout: 'single' | 'left' | 'right'): number {
+  return layout === 'single' ? BED_CENTER_X : layout === 'left' ? 48 : 112;
+}
+
+/** A small note near the top of the bed ("SEED PACKET SENT!"). */
+export function drawBanner(s: Screen, centerX: number, lines: string[]): void {
+  const w = Math.max(...lines.map((l) => s.textWidth(l))) + 10;
+  const h = lines.length * 7 + 6;
+  const x = Math.round(centerX - w / 2);
+  const y = BED_Y + 48; // below where new plantings appear
+  s.rect(x, y, w, h, 0);
+  s.frame(x, y, w, h, 3);
+  lines.forEach((line, i) => s.textCentered(line, centerX, y + 3 + i * 7, 3));
+}
+
+/** One cell of the harvest sparkle (for the how-to pages). */
+export function drawHarvestTile(s: Screen, x: number, y: number): void {
+  s.pattern(x, y, HARVEST);
+}
+
+/** A strip of soil (for the how-to pages). */
+export function drawSoil(s: Screen, x: number, y: number, width: number): void {
+  for (let i = 0; i < width; i += TILE) s.pattern(x + i, y, SOIL);
+}
+
+/** Fence and soil frame used by full-screen pages. */
+export function drawPageFrame(s: Screen): void {
+  s.clear(0);
+  for (let x = 0; x < SCREEN_W; x += TILE) {
+    s.pattern(x, 0, FENCE);
+    s.pattern(x, SCREEN_H - TILE, SOIL);
+  }
 }

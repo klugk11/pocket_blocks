@@ -18,6 +18,8 @@ export type NetMessage =
   | { t: 'lines'; n: number }
   /** Team: a gift for the receiver: remove junk rows, or slow their pieces down. */
   | { t: 'help'; kind: 'clean' | 'slow'; n: number }
+  /** Team/Bridge: a seed packet. This planting becomes the receiver's very next one. */
+  | { t: 'gift'; p: number }
   /** Bridge: a piece landed on the sender's half at these cells, after `e` clears. */
   | { t: 'place'; cells: [number, number][]; p: number; e: number }
   /** Bridge (host -> guest): these rows are full on both halves; this is clear number `e`. */
@@ -31,7 +33,7 @@ export type NetMessage =
   /** Sender left the match. */
   | { t: 'bye' };
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export type Role = 'host' | 'guest';
 

@@ -4,6 +4,7 @@ import { Input } from './input';
 import { firebaseConfig } from './net/firebase-config';
 import { localFactory } from './net/local';
 import { TransportFactory } from './net/transport';
+import { HowToScene } from './scenes/howto';
 import { OptionsScene } from './scenes/options';
 import { SoloScene } from './scenes/solo';
 import { TitleScene } from './scenes/title';
@@ -29,6 +30,7 @@ app.makeTitle = () => new TitleScene(app);
 app.makeSolo = () => new SoloScene(app);
 app.makeVersus = () => new MatchScene(app);
 app.makeOptions = () => new OptionsScene(app);
+app.makeHowTo = () => new HowToScene(app);
 
 // ?net=local links two tabs of one browser, for testing without a server.
 if (new URLSearchParams(location.search).get('net') === 'local') app.netFactory = localFactory;
