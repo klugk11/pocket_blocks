@@ -14,9 +14,13 @@ body {
   font-family: 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
 }
 
-/* ---------- handheld shell ---------- */
+/*
+ * The device: a seed-tin green body with a domed top like a greenhouse,
+ * a wooden window frame around the screen, a sprout power light, leaf
+ * buttons, seed buttons and a watering-can grille.
+ */
 .shell {
-  /* 1u = 1% of the shell's width (shell is at most 460px wide). */
+  /* 1u = 1% of the device's width (it is at most 460px wide). */
   --u: calc(min(100vw, 460px) / 100);
   position: fixed;
   top: 0;
@@ -28,82 +32,121 @@ body {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 10px);
-  /* Seed-tin green, evenly rounded. */
-  background: linear-gradient(170deg, #bfd2ab 0%, #a5bf90 55%, #8eaa7c 100%);
-  border-radius: 28px;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), inset -4px -6px 12px rgba(0, 0, 0, 0.12);
+  padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 10px);
+  background: linear-gradient(175deg, #c4d6ae 0%, #a8c292 50%, #8fab7c 100%);
+  /* Domed top, softly rounded bottom. */
+  border-radius: 48% 48% 26px 26px / 9% 9% 26px 26px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35), inset -4px -6px 14px rgba(0, 0, 0, 0.12);
 }
 
-/* ---------- screen bezel ---------- */
-.bezel {
+/* ---------- top: sprout light and name ---------- */
+.top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.brand {
+  color: #2f3d27;
+  font-size: 19px;
+  font-weight: bold;
+  letter-spacing: 0.03em;
+}
+.brand span {
+  color: #b85c36;
+}
+
+/* A tiny sprout that glows green when the game is on. */
+.sprout-led {
+  position: relative;
+  width: 14px;
+  height: 16px;
+}
+.sprout-led i {
+  position: absolute;
+  background: #556b47;
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.sprout-led .stem {
+  left: 6px;
+  bottom: 0;
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+}
+.sprout-led .leaf-l,
+.sprout-led .leaf-r {
+  top: 1px;
+  width: 7px;
+  height: 5px;
+}
+.sprout-led .leaf-l {
+  left: 0;
+  border-radius: 0 80% 0 80%;
+  transform: rotate(-10deg);
+}
+.sprout-led .leaf-r {
+  right: 0;
+  border-radius: 80% 0 80% 0;
+  transform: rotate(10deg);
+}
+.sprout-led.on i {
+  background: #7ee05a;
+  box-shadow: 0 0 5px 1px rgba(126, 224, 90, 0.7);
+}
+
+/* ---------- greenhouse window around the screen ---------- */
+.window {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #3a4530;
-  border-radius: 16px;
-  padding: 8px 14px 18px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
 }
-
-.bezel-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 14px;
-  margin-bottom: 6px;
-}
-.rule {
-  flex: 1;
-  height: 3px;
-  border-top: 1px solid #d0784e;
-  border-bottom: 1px solid #e9dfc4;
-}
-.bezel-label {
-  color: #e9dfc4;
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.bezel-body {
-  /* Height that fits a 160x144 screen across the available width; shrinks on short phones. */
-  flex: 0 1 calc((min(100vw, 460px) - 94px) * 0.9);
+.window-frame {
+  position: relative;
+  flex: 0 1 auto;
   min-height: 0;
   display: flex;
-  gap: 6px;
-}
-
-.power {
-  width: 26px;
-  display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+  /* Arched top: extra room above the screen for two small panes. */
+  padding: 24px 12px 12px;
+  background: linear-gradient(180deg, #7a5a3c, #634831);
+  border-radius: 46% 46% 10px 10px / 30px 30px 10px 10px;
+  box-shadow: inset 0 0 0 2px #8e6c4a, inset 0 0 0 5px #4f3a28, 0 3px 0 #4a3626;
 }
-.led {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #3a1515;
+/* Glass panes in the arch, split by a centre mullion. */
+.window-frame::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 7px;
+  height: 12px;
+  border-radius: 40% 40% 0 0 / 100% 100% 0 0;
+  background: linear-gradient(180deg, rgba(220, 236, 205, 0.55), rgba(220, 236, 205, 0.25));
 }
-.led.on {
-  background: #ff3d3d;
-  box-shadow: 0 0 6px 1px rgba(255, 60, 60, 0.7);
-}
-.power-label {
-  color: #e9dfc4;
-  font-size: 6px;
-  letter-spacing: 0.05em;
+.window-frame::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 4px;
+  height: 14px;
+  margin-left: -2px;
+  background: #634831;
 }
 
 .screen-wrap {
   position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
+  /* Height that fits a 160x144 screen across the available width; shrinks on short phones. */
+  flex: 0 1 calc((min(100vw, 460px) - 56px) * 0.9);
   min-height: 0;
+  min-width: 0;
+  background: #3a3a2a;
+  border-radius: 3px;
 }
 
 #screen {
@@ -112,45 +155,41 @@ body {
   image-rendering: -moz-crisp-edges;
   image-rendering: crisp-edges;
   image-rendering: pixelated;
-  box-shadow: 0 0 0 2px #2b2f2a;
 }
 
-/* ---------- brand ---------- */
-.brand {
-  margin: 8px 4px 0;
-  color: #2f3d27;
-  font-size: 20px;
-  font-weight: bold;
-  font-style: italic;
-  letter-spacing: 0.02em;
-}
-.brand span {
-  font-style: normal;
-  font-size: 22px;
-  color: #b85c36;
+/* Little garden-stake tag hanging off the frame. */
+.stake {
+  position: absolute;
+  right: 10px;
+  bottom: -9px;
+  padding: 2px 6px;
+  background: #e9dfc4;
+  color: #634831;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  border-radius: 2px;
+  box-shadow: 0 1px 0 #a99c7a;
 }
 
 /* ---------- controls ---------- */
 .controls {
   position: relative;
   flex: 0 0 auto;
-  /* On tall phones, center the controls in the leftover space. */
   margin-top: auto;
   margin-bottom: auto;
-  height: calc(var(--u) * 74);
+  height: calc(var(--u) * 72);
 }
 
 .dpad {
   position: absolute;
   left: calc(var(--u) * 1);
-  top: calc(var(--u) * 6);
+  top: calc(var(--u) * 7);
   width: calc(var(--u) * 40);
   height: calc(var(--u) * 40);
   touch-action: none;
 }
 .dpad-cross {
   position: absolute;
-  inset: 12%;
   top: 12%;
   left: 12%;
   right: 12%;
@@ -160,7 +199,7 @@ body {
 .arm {
   position: absolute;
   background: #3b2f2a;
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: 0 3px 0 #241c18, inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .arm-h {
@@ -197,129 +236,142 @@ body {
   transform: perspective(300px) rotateX(-14deg);
 }
 
-.ab {
+/* Two leaf buttons side by side, like the first leaves of a seedling. */
+.leaves {
   position: absolute;
-  right: 0;
-  top: calc(var(--u) * 6);
-  width: calc(var(--u) * 48);
-  height: calc(var(--u) * 36);
-  transform: rotate(-25deg);
+  right: calc(var(--u) * 1);
+  top: calc(var(--u) * 12);
+  width: calc(var(--u) * 50);
+  height: calc(var(--u) * 26);
 }
-.btn-hit {
+.leaf-hit {
   position: absolute;
-  width: calc(var(--u) * 23);
-  height: calc(var(--u) * 23);
+  top: 0;
+  width: calc(var(--u) * 25);
+  height: calc(var(--u) * 26);
   touch-action: none;
 }
-.btn-b {
+.leaf-b {
   left: 0;
-  top: calc(var(--u) * 11);
 }
-.btn-a {
+.leaf-a {
   right: 0;
-  top: 0;
 }
-.btn-hit .face {
+.leaf {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: calc(var(--u) * 16);
-  height: calc(var(--u) * 16);
-  margin-left: calc(var(--u) * -8);
-  margin-top: calc(var(--u) * -8);
-  border-radius: 50%;
-  /* Terracotta, like a flower pot. */
-  background: radial-gradient(circle at 35% 30%, #e08a62, #c0643d 60%, #97482a);
-  box-shadow: 0 3px 0 #6e3119, 0 4px 6px rgba(0, 0, 0, 0.3);
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 14);
+  margin-left: calc(var(--u) * -10);
+  margin-top: calc(var(--u) * -7);
+  background: radial-gradient(ellipse at 40% 35%, #e08a62, #c0643d 60%, #97482a);
+  box-shadow: 0 3px 0 #6e3119, 0 4px 6px rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: transform 40ms;
 }
-.btn-hit.pressed .face {
-  transform: translateY(2px) scale(0.95);
+.leaf-b .leaf {
+  border-radius: 90% 0 90% 0;
+  transform: rotate(-18deg);
+}
+.leaf-a .leaf {
+  border-radius: 0 90% 0 90%;
+  transform: rotate(18deg);
+}
+/* The leaf's centre vein. */
+.leaf::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 50%;
+  height: 1px;
+  background: rgba(110, 49, 25, 0.5);
+}
+.leaf b {
+  position: relative;
+  color: #f6e6d3;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.leaf-b.pressed .leaf {
+  transform: rotate(-18deg) translateY(2px) scale(0.95);
   box-shadow: 0 1px 0 #6e3119;
 }
-.btn-hit .label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--u) * -3);
-  text-align: center;
-  color: #2f3d27;
-  font-weight: bold;
-  font-size: 15px;
+.leaf-a.pressed .leaf {
+  transform: rotate(18deg) translateY(2px) scale(0.95);
+  box-shadow: 0 1px 0 #6e3119;
 }
 
-.menu-buttons {
+/* Seed buttons in a row near the bottom. */
+.seeds {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--u) * 50);
+  top: calc(var(--u) * 53);
   display: flex;
   justify-content: center;
-  gap: calc(var(--u) * 4);
+  gap: calc(var(--u) * 6);
 }
-.pill-hit {
+.seed-hit {
   position: relative;
-  width: calc(var(--u) * 18);
-  height: calc(var(--u) * 12);
-  transform: rotate(-25deg);
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 13);
   touch-action: none;
 }
-.pill {
+.seed {
   position: absolute;
   left: 50%;
-  top: 35%;
-  width: calc(var(--u) * 12);
-  height: calc(var(--u) * 3.2);
-  margin-left: calc(var(--u) * -6);
-  border-radius: 99px;
-  background: #e9dfc4;
-  box-shadow: 0 0 0 2px #8eaa7c, 0 2px 0 #6f8a5f;
+  top: 8%;
+  width: calc(var(--u) * 6);
+  height: calc(var(--u) * 7.5);
+  margin-left: calc(var(--u) * -3);
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(ellipse at 40% 30%, #f3ead4, #d9cba6);
+  box-shadow: 0 2px 0 #9c8d66;
   transition: transform 40ms;
 }
-.pill-hit.pressed .pill {
-  transform: translateY(1px);
-  background: #cfc4a6;
+.seed-hit.pressed .seed {
+  transform: translateY(1px) scale(0.94);
+  box-shadow: 0 1px 0 #9c8d66;
 }
-.pill-hit .label {
+.seed-hit .label {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   text-align: center;
   color: #2f3d27;
-  font-weight: bold;
-  font-size: 9px;
+  font-size: 8px;
   letter-spacing: 0.08em;
 }
 
+/* Round grille, like the rose on a watering can. */
 .speaker {
-  /* Round grille, like the rose on a watering can. */
   position: absolute;
   right: calc(var(--u) * 5);
   bottom: calc(var(--u) * 2);
-  width: calc(var(--u) * 17);
-  height: calc(var(--u) * 17);
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 15);
   border-radius: 50%;
   background: radial-gradient(circle, #5f7a50 28%, transparent 32%) 0 0 / calc(var(--u) * 3) calc(var(--u) * 3);
   box-shadow: inset 0 0 0 2px rgba(95, 122, 80, 0.35);
   pointer-events: none;
-}
-.speaker span {
-  display: none;
 }
 
 /* ---------- landscape ---------- */
 .rotate-hint {
   display: none;
   position: fixed;
-  inset: 0;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   align-items: center;
   justify-content: center;
-  color: #ddd;
+  color: #e9dfc4;
   font-size: 18px;
   text-align: center;
   padding: 24px;

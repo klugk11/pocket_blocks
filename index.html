@@ -18,24 +18,19 @@
   </head>
   <body>
     <main class="shell">
-      <section class="bezel">
-        <div class="bezel-top">
-          <span class="rule"></span>
-          <span class="bezel-label">REMAKE TEST BUILD</span>
-          <span class="rule"></span>
-        </div>
-        <div class="bezel-body">
-          <div class="power">
-            <span id="led" class="led"></span>
-            <span class="power-label">POWER</span>
-          </div>
+      <header class="top">
+        <span id="led" class="sprout-led" aria-hidden="true"><i class="stem"></i><i class="leaf-l"></i><i class="leaf-r"></i></span>
+        <div class="brand">Pocket <span>Garden</span></div>
+      </header>
+
+      <section class="window">
+        <div class="window-frame">
           <div id="screen-wrap" class="screen-wrap">
             <canvas id="screen" width="160" height="144"></canvas>
           </div>
         </div>
+        <div class="stake">TEST BUILD</div>
       </section>
-
-      <div class="brand">Pocket <span>Garden</span></div>
 
       <section class="controls">
         <div id="dpad" class="dpad" aria-label="Direction pad">
@@ -46,19 +41,17 @@
           </div>
         </div>
 
-        <div class="ab">
-          <div class="btn-hit btn-b" data-btn="b"><span class="face"></span><span class="label">B</span></div>
-          <div class="btn-hit btn-a" data-btn="a"><span class="face"></span><span class="label">A</span></div>
+        <div class="leaves">
+          <div class="leaf-hit leaf-b" data-btn="b" aria-label="B"><span class="leaf"><b>B</b></span></div>
+          <div class="leaf-hit leaf-a" data-btn="a" aria-label="A"><span class="leaf"><b>A</b></span></div>
         </div>
 
-        <div class="menu-buttons">
-          <div class="pill-hit" data-btn="select"><span class="pill"></span><span class="label">SELECT</span></div>
-          <div class="pill-hit" data-btn="start"><span class="pill"></span><span class="label">START</span></div>
+        <div class="seeds">
+          <div class="seed-hit" data-btn="select"><span class="seed"></span><span class="label">SELECT</span></div>
+          <div class="seed-hit" data-btn="start"><span class="seed"></span><span class="label">START</span></div>
         </div>
 
-        <div class="speaker" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
-        </div>
+        <div class="speaker" aria-hidden="true"></div>
       </section>
     </main>
 
